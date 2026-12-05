@@ -1,0 +1,38 @@
+---
+- name: Installer K3s sur le Master
+  hosts: master
+  become: true
+  tasks:
+    - name: Installer curl
+      apt:
+        name: curl
+        state: present
+        update_cache: true
+
+    - name: Installer K3s (mode server)
+      shell: curl -sfL https://get.k3s.io | sh -s - server --write-kubeconfig-mode 644
+      args:
+        creates: /usr/local/bin/k3s-uninstall.sh
+
+    - name: Attendre que le service k3s soit actif
+      service:
+        name: k3s
+        state: started
+        enabled: true
+
+    - name: Attendre la création du token
+      wait_for:
+        path: /var/lib/rancher/k3s/server/node-token
+        timeout: 120
+
+    - name: Lire le token
+      slurp:
+        src: /var/lib/rancher/k3s/server/node-token
+      register: k3s_token_raw
+      no_log: true
+
+    - name: Mémoriser le token et l'IP privée
+      set_fact:
+        k3s_token: "{{ k3s_token_raw.content | b64decode | trim }}"
+        master_private_ip: "{{ ansible_default_ipv4.address }}"
+      no_log: true
